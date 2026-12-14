@@ -1,8 +1,14 @@
-$ErrorActionPreference = "Stop"
-if (-not (Test-Path -LiteralPath ".venv\Scripts\python.exe")) {
-    throw "未找到兼容的 Windows 虚拟环境，请先运行 .\setup.ps1"
+$ErrorActionPreference = 'Stop'
+Set-Location $PSScriptRoot
+$python = '.\.venv\Scripts\python.exe'
+if (-not (Test-Path -LiteralPath $python)) {
+    throw 'Run setup.ps1 first or use build.bat.'
 }
-& ".\.venv\Scripts\python.exe" -m pip install -r requirements.txt
-& ".\.venv\Scripts\python.exe" -m pytest -q
-& ".\.venv\Scripts\python.exe" -m PyInstaller --noconfirm --clean --windowed --name HC08FileTransfer --collect-all bleak main.py
-Write-Host "构建完成：dist\HC08FileTransfer\HC08FileTransfer.exe"
+function Run-Python {
+    & $python @args
+    if ($LASTEXITCODE -ne 0) { throw "Python command failed ($LASTEXITCODE): $args" }
+}
+Run-Python -m pip install -r requirements.txt
+Run-Python -m pytest -q
+Run-Python -m PyInstaller --noconfirm --clean HC08FileTransfer.spec
+Write-Host 'Build complete: dist\HC08FileTransfer\HC08FileTransfer.exe'

@@ -14,12 +14,29 @@ class TransferProgress:
     transfer_id: int; name: str; size: int; direction: str
     state: AppState; transferred: int=0; retries: int=0; error: str=""
     started_at: float=field(default_factory=time.monotonic)
+    samples: list=field(default_factory=list,repr=False)
+    initial_bytes: int=field(init=False,repr=False)
+    kind: str="file"
+    def __post_init__(self):self.initial_bytes=self.transferred;self.samples.append((self.started_at,self.transferred))
+    def record_transfer(self,value):
+        self.transferred=value;now=time.monotonic();self.samples.append((now,value))
+        cutoff=now-3
+        while len(self.samples)>2 and self.samples[1][0]<cutoff:self.samples.pop(0)
     @property
-    def percent(self): return 100.0 if self.size == 0 else self.transferred*100/self.size
+    def percent(self): return (100.0 if self.state==AppState.COMPLETED else 0.0) if self.size == 0 else min(100.0,self.transferred*100/self.size)
     @property
-    def speed(self): return self.transferred/max(time.monotonic()-self.started_at, .001)
+    def speed(self): return max(0,self.transferred-self.initial_bytes)/max(time.monotonic()-self.started_at, .001)
     @property
-    def eta(self): return (self.size-self.transferred)/self.speed if self.speed else None
+    def instant_speed(self):
+        if len(self.samples)<2 or time.monotonic()-self.samples[-1][0]>3:return 0.0
+        first,last=self.samples[0],self.samples[-1]
+        return max(0,last[1]-first[1])/max(last[0]-first[0],.001)
+    @property
+    def eta(self):
+        if self.transferred>=self.size:return 0.0
+        if self.state not in (AppState.SENDING,AppState.RECEIVING):return None
+        rate=self.instant_speed or self.speed
+        return (self.size-self.transferred)/rate if rate>0 else None
 
 @dataclass(frozen=True)
 class PreparedFile:

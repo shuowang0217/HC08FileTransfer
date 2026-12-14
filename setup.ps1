@@ -34,22 +34,18 @@ if (-not $python) {
 }
 
 Write-Host "Using Python: $python"
-if (Test-Path -LiteralPath ".venv") {
-    $config = Get-Content -Raw -LiteralPath ".venv\pyvenv.cfg" -ErrorAction SilentlyContinue
-    if ($config -match "msys64|version\s*=\s*3\.14") {
-        Write-Host "Renaming the incompatible .venv to .venv_msys_backup."
-        if (Test-Path -LiteralPath ".venv_msys_backup") {
-            throw ".venv_msys_backup already exists. Move it away and retry."
-        }
-        Rename-Item -LiteralPath ".venv" -NewName ".venv_msys_backup"
-    }
-}
-
 if (-not (Test-Path -LiteralPath ".venv\Scripts\python.exe")) {
     & $python -m venv .venv
+    if ($LASTEXITCODE -ne 0) { throw "Virtual environment creation failed." }
 }
-& ".\.venv\Scripts\python.exe" -m pip install --upgrade pip
-& ".\.venv\Scripts\python.exe" -m pip install -r requirements.txt
-& ".\.venv\Scripts\python.exe" -m pytest -q
+$venvPython = ".\.venv\Scripts\python.exe"
+& $venvPython -c "import sys,struct; assert sys.platform=='win32' and sys.version_info >= (3,10) and struct.calcsize('P')==8"
+if ($LASTEXITCODE -ne 0) { throw "Invalid virtual environment. Rename .venv and retry." }
+& $venvPython -m pip install --upgrade pip
+if ($LASTEXITCODE -ne 0) { throw "pip upgrade failed." }
+& $venvPython -m pip install -r requirements.txt
+if ($LASTEXITCODE -ne 0) { throw "Dependency installation failed." }
+& $venvPython -m pytest -q
+if ($LASTEXITCODE -ne 0) { throw "Tests failed." }
 
 Write-Host "Setup and tests completed. Run: .\run.ps1" -ForegroundColor Green
